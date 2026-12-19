@@ -38,6 +38,12 @@ namespace SendMenu {
 struct Details;
 } // namespace SendMenu
 
+namespace Translate {
+class SendService;
+class ModelDownloader;
+struct SendResult;
+} // namespace Translate
+
 namespace ChatHelpers {
 class TabbedPanel;
 class TabbedSelector;
@@ -77,6 +83,7 @@ class EmojiButton;
 class SendAsButton;
 class SilentToggle;
 class DropdownMenu;
+class PopupMenu;
 struct PreparedBundle;
 struct PreparedList;
 struct SendStarButtonState;
@@ -119,6 +126,7 @@ class CharactersLimitLabel;
 class ComposeAiButton;
 class ComposeAiRewrite;
 class ComposeTooltipManager;
+class ComposeTranslateButton;
 using AiTooltipManager = ComposeTooltipManager;
 class StashHintManager;
 } // namespace HistoryView::Controls
@@ -192,6 +200,9 @@ public:
 	[[nodiscard]] PeerData *sendAsPeer() const;
 
 	void finishAnimating();
+
+	// A文 translate-and-send (design doc: translate-send-windows-design.md).
+	void translateSendButtonPressed();
 
 	void move(int x, int y);
 	void resizeToWidth(int width);
@@ -417,6 +428,20 @@ private:
 	void updateControlsVisibility();
 	void updateControlsGeometry(QSize size);
 	void updateAiButtonVisibility();
+	void updateTranslateSendButtonVisibility();
+	void updateTranslateSendButtonGeometry();
+	void translateSendShowMenu();
+	void translateSendRun(const QString &text);
+	void translateSendFinished(
+		const QString &original,
+		Translate::SendResult result);
+	void translateSendFailed(const QString &original, bool modelMissing);
+	void translateSendEnsureModel(const QString &original);
+	void translateSendStartDownload(const QString &original);
+	void translateSendDownloadDone(
+		const QString &original,
+		Translate::ModelDownloader::Error error);
+	void translateSendFire();
 	void updateAiButtonGeometry();
 	void initSendAsFileButton();
 	void fireSendTextAsFile(const QString &fileText, bool fromPaste = false);
@@ -605,6 +630,8 @@ private:
 	const std::shared_ptr<Ui::SendButton> _send;
 	rpl::event_stream<bool> _sendLockBadge;
 	Controls::ComposeAiButton * const _aiButton = nullptr;
+	Controls::ComposeTranslateButton * const _translateButton = nullptr;
+	base::unique_qptr<Ui::PopupMenu> _translateSendMenu;
 	Ui::IconButton * const _sendAsFile = nullptr;
 	Ui::IconButton * const _expand = nullptr;
 	Ui::IconButton * const _discardRichDraft = nullptr;
@@ -630,6 +657,10 @@ private:
 	const not_null<Ui::InputField*> _field;
 	std::unique_ptr<Controls::RichDraftPreview> _richDraftPreview;
 	const std::unique_ptr<Controls::ComposeAiRewrite> _aiRewrite;
+	std::unique_ptr<Translate::SendService> _translateSend;
+	std::unique_ptr<Translate::ModelDownloader> _modelDownloader;
+	QString _translateSendOriginal;
+	rpl::event_stream<Api::SendOptions> _translateSendRequests;
 	base::unique_qptr<Ui::RpWidget> _fieldDisabled;
 	Ui::IconButton * const _botCommandStart = nullptr;
 	std::unique_ptr<BotMenuButton> _botMenu;

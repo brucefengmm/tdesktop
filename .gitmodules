@@ -112,3 +112,6 @@
 [submodule "Telegram/ThirdParty/patches"]
 	path = Telegram/ThirdParty/patches
 	url = https://github.com/desktop-app/patches.git
+[submodule "Telegram/ThirdParty/llama.cpp"]
+	path = Telegram/ThirdParty/llama.cpp
+	url = https://github.com/ggml-org/llama.cpp.git

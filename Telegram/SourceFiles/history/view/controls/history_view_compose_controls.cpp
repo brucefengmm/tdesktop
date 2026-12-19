@@ -6,6 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_compose_controls.h"
+#include "history/view/controls/history_view_compose_translate_button.h"
+
+#include "base/unique_qptr.h"
 
 #include "api/api_chat_participants.h"
 #include "api/api_compose_with_ai.h"
@@ -18,6 +21,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/call_delayed.h"
 #include "base/event_filter.h"
 #include "base/options.h"
+#include "lang/lang_keys.h"
+#include "translate/model_downloader.h"
+#include "translate/translate_send_service.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/layers/box_content.h"
+#include "ui/layers/generic_box.h"
+#include "ui/ui_utility.h"
+#include "ui/widgets/labels.h"
+
+#include <QtGui/QGuiApplication>
+#include <QtGui/QKeySequence>
+#include <QtCore/QPointer>
+#include <QtWidgets/QShortcut>
+
+#include <algorithm>
 #include "base/qt_signal_producer.h"
 #include "base/random.h"
 #include "base/timer_rpl.h"
@@ -144,6 +162,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_credits.h"
 #include "styles/style_iv.h"
 #include "styles/style_layers.h"
+#include "styles/style_media_player.h"
 
 namespace HistoryView {
 namespace {
@@ -189,6 +208,83 @@ using SendActionUpdate = ComposeControls::SendActionUpdate;
 using SetHistoryArgs = ComposeControls::SetHistoryArgs;
 using VoiceRecordBar = Controls::VoiceRecordBar;
 using ForwardPanel = Controls::ForwardPanel;
+
+// Determinate progress bar for the model download box.
+class TranslateSendProgressBar final : public Ui::RpWidget {
+public:
+	using Ui::RpWidget::RpWidget;
+
+	void setValue(double value) {
+		_value = std::clamp(value, 0., 1.);
+		update();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::windowBgOver);
+		p.drawRoundedRect(rect(), 3, 3);
+		p.setBrush(st::windowBgActive);
+		p.drawRoundedRect(
+			QRectF(
+				rect().x(),
+				rect().y(),
+				rect().width() * _value,
+				rect().height()),
+			3,
+			3);
+	}
+
+private:
+	double _value = 0.0;
+};
+
+// Spec: download progress lives in a proper box (M4), closing it cancels.
+void TranslateSendDownloadBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<Translate::ModelDownloader*> downloader,
+		Fn<void(Translate::ModelDownloader::Error)> done) {
+	box->setTitle(tr::lng_translate_send_box_title(tr::now));
+	const auto status = box->addRow(
+		object_ptr<Ui::FlatLabel>(box, QString(), st::boxLabel));
+	const auto row = box->addRow(object_ptr<Ui::FixedHeightWidget>(
+		box,
+		st::historyTranslateSendSkip * 2));
+	const auto bar = Ui::CreateChild<TranslateSendProgressBar>(row);
+	row->sizeValue(
+	) | rpl::on_next([=](QSize size) {
+		bar->setGeometry(size);
+	}, bar->lifetime());
+
+	const auto weak = QPointer<Ui::GenericBox>(box.get());
+	QObject::connect(box, &QObject::destroyed, [=] {
+		if (downloader->busy()) {
+			downloader->cancel();
+		}
+	});
+	box->addButton(tr::lng_cancel(), [=] {
+		downloader->cancel();
+		if (weak) {
+			weak->closeBox();
+		}
+	});
+	downloader->start(
+		[=](Translate::ModelDownloader::Progress progress) {
+			const auto fraction = progress.total > 0
+				? (double(progress.got) / double(progress.total))
+				: 0.0;
+			bar->setValue(fraction);
+			status->setText(u"%1%"_q.arg(int(fraction * 100)));
+		},
+		[=](Translate::ModelDownloader::Error error) {
+			done(error);
+			if (weak) {
+				weak->closeBox();
+			}
+		});
+}
 
 } // namespace
 
@@ -1263,6 +1359,9 @@ ComposeControls::ComposeControls(
 , _aiButton(Ui::CreateChild<Controls::ComposeAiButton>(
 	_wrap.get(),
 	st::historyAiComposeButton))
+, _translateButton(Ui::CreateChild<Controls::ComposeTranslateButton>(
+	_wrap.get(),
+	st::historyTranslateSendButton))
 , _sendAsFile(_features.attachments
 	? Ui::CreateChild<Ui::IconButton>(
 		_wrap.get(),
@@ -1308,6 +1407,8 @@ ComposeControls::ComposeControls(
 		updateControlsGeometry(_wrap->size());
 	}))
 , _aiRewrite(createAiRewrite())
+, _translateSend(std::make_unique<Translate::SendService>(
+	Translate::SharedLocalEngine()))
 , _botCommandStart(_features.botCommandSend
 	? Ui::CreateChild<Ui::IconButton>(
 		_wrap.get(),
@@ -1337,6 +1438,22 @@ ComposeControls::ComposeControls(
 , _gifCaptionRequested(std::move(descriptor.gifCaptionRequested))
 , _saveDraftTimer([=] { saveDraft(); })
 , _saveCloudDraftTimer([=] { saveCloudDraft(); }) {
+	// A文 debug/e2e entry until the real button lands (M4): Ctrl+Alt+T
+	// translates the field text and sends it through the standard chain.
+	QShortcut(
+		QKeySequence(u"Ctrl+Alt+T"_q),
+		_wrap,
+		[=] { translateSendButtonPressed(); });
+	_translateButton->setClickedCallback([=] {
+		translateSendButtonPressed();
+	});
+	_translateButton->setContextMenuPolicy(Qt::CustomContextMenu);
+	QObject::connect(
+		_translateButton,
+		&QWidget::customContextMenuRequested,
+		[=] { translateSendShowMenu(); });
+	_translateButton->setAccessibleName(u"A文 翻译并英文发送"_q);
+	_translateButton->raise();
 	if (_st.radius > 0) {
 		_backgroundRect.emplace(_st.radius, _st.bg);
 	}
@@ -2249,7 +2366,8 @@ auto ComposeControls::sendContentRequests(SendRequestType requestType) const {
 		_fieldSubmits.events() | cancel | rpl::filter([=] {
 			return submitSends();
 		}) | filter | submit,
-		_sendCustomRequests.events() | cancel | custom);
+		_sendCustomRequests.events() | cancel | custom,
+		_translateSendRequests.events() | cancel | custom);
 }
 
 Api::SendOptions ComposeControls::adjustedSupportSendOptions(
@@ -2516,6 +2634,7 @@ void ComposeControls::showStarted() {
 	}
 	_wrap->hide();
 	updateAiButtonVisibility();
+	updateTranslateSendButtonVisibility();
 	updateSendAsFileVisibility();
 	if (_writeRestricted) {
 		_writeRestricted->hide();
@@ -5289,6 +5408,7 @@ void ComposeControls::updateWrappingVisibility() {
 	_wrap->setVisible(!hidden && !restricted);
 	updateControlsParents();
 	updateAiButtonVisibility();
+	updateTranslateSendButtonVisibility();
 	updateSendAsFileVisibility();
 	updateExpandButtonVisibility();
 	updateDiscardRichDraftVisibility();
@@ -5455,6 +5575,7 @@ void ComposeControls::updateSendButtonType() {
 			|| type == Type::Round));
 	updateSendLockBadge();
 	_aiRewrite->refresh();
+	updateTranslateSendButtonVisibility();
 }
 
 void ComposeControls::updateSendLockBadge() {
@@ -5509,7 +5630,10 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		- ((_ttlInfo && _ttlInfo->isVisible()) ? _ttlInfo->width() : 0)
 		- (_starsReaction
 			? (_st.starsSkip + _starsReaction->width())
-			: 0);
+			: 0)
+		- (_translateButton->isHidden()
+			? 0
+			: (st::historyTranslateSendSkip + _translateButton->width()));
 	{
 		_field->resizeToWidth(fieldWidth);
 		if (_richDraftPreview) {
@@ -5574,6 +5698,12 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 	right += _st.padding.right();
 	_send->moveToRight(right, buttonsTop);
 	right += _send->width();
+	if (!_translateButton->isHidden()) {
+		_translateButton->moveToRight(
+			right + st::historyTranslateSendSkip,
+			buttonsTop);
+		right += st::historyTranslateSendSkip + _translateButton->width();
+	}
 	if (_editStars) {
 		_editStars->moveToRight(right, buttonsTop);
 		right += _editStars->width();
@@ -5633,6 +5763,7 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		_ttlInfo->move(size.width() - right - _ttlInfo->width(), buttonsTop);
 	}
 	updateAiButtonGeometry();
+	updateTranslateSendButtonGeometry();
 	updateSendAsFileGeometry();
 	updateExpandButtonGeometry();
 	updateDiscardRichDraftGeometry();
@@ -5691,6 +5822,7 @@ void ComposeControls::updateControlsVisibility() {
 		_starsReaction->show();
 	}
 	updateAiButtonVisibility();
+	updateTranslateSendButtonVisibility();
 	updateSendAsFileVisibility();
 	updateExpandButtonVisibility();
 	updateDiscardRichDraftVisibility();
@@ -7168,6 +7300,229 @@ rpl::producer<bool> SendDisabledBySlowmode(not_null<PeerData*> peer) {
 			channel->slowmodeAppliedValue(),
 			std::move(hasSendingMessage),
 			_1 && _2);
+}
+
+void ComposeControls::translateSendButtonPressed() {
+	if (!_field->isVisible()
+		|| _recording.current()
+		|| !submitSends()
+		|| !Core::App().settings().translateSendEnabled()
+		|| _translateSend->busy()) {
+		return;
+	}
+	_translateButton->setDisabled(true);
+	// Spec 4.6: commit the IME composition (pinyin etc.) before reading.
+	QGuiApplication::inputMethod()->commit();
+	translateSendRun(_field->getTextWithAppliedMarkdown().text);
+}
+
+void ComposeControls::translateSendRun(const QString &text) {
+	_translateSendOriginal = text;
+	_translateSend->translate(text, crl::guard(_wrap.get(), [=](
+			Translate::SendResult result) {
+		translateSendFinished(text, result);
+	}));
+}
+
+void ComposeControls::translateSendFinished(
+		const QString &original,
+		Translate::SendResult result) {
+	using Outcome = Translate::SendResult::Outcome;
+	switch (result.outcome) {
+	case Outcome::sendAsIs: return translateSendFire();
+	case Outcome::failed:
+		return translateSendFailed(
+			original,
+			result.failure == Translate::SendFailure::ModelMissing);
+	case Outcome::translated: break;
+	}
+	// The user may have typed while the model was decoding - never replace
+	// newer content with the translation (spec 4.5 race note).
+	_translateButton->setDisabled(false);
+	if (_field->getTextWithTags().text != original) {
+		return;
+	}
+	setFieldText(
+		{ result.translation, {} },
+		TextUpdateEvent::SaveDraft,
+		Ui::InputField::HistoryAction::NewEntry);
+	translateSendFire();
+}
+
+void ComposeControls::translateSendFailed(
+		const QString &original,
+		bool modelMissing) {
+	_translateButton->setDisabled(false);
+	_translateButton->shake();
+	if (modelMissing) {
+		translateSendEnsureModel(original);
+	} else {
+		_show->showToast(tr::lng_translate_send_failed(tr::now));
+	}
+}
+
+void ComposeControls::translateSendEnsureModel(const QString &original) {
+	if (!_modelDownloader) {
+		_modelDownloader = std::make_unique<Translate::ModelDownloader>(
+			not_null(_wrap.get()));
+	}
+	if (_modelDownloader->state()
+		== Translate::ModelDownloader::State::ready) {
+		return translateSendRun(original);
+	} else if (_modelDownloader->busy()) {
+		_show->showToast(tr::lng_translate_send_downloading(tr::now));
+		return;
+	}
+	_show->showBox(Ui::MakeConfirmBox({
+		.text = tr::lng_translate_send_confirm_text(tr::now),
+		.confirmed = [=] { translateSendStartDownload(original); },
+		.confirmText = tr::lng_translate_send_confirm_download(tr::now),
+		.cancelText = tr::lng_translate_send_confirm_not_now(tr::now),
+	}));
+}
+
+void ComposeControls::translateSendStartDownload(const QString &original) {
+	_show->showBox(Box(
+		TranslateSendDownloadBox,
+		not_null(_modelDownloader.get()),
+		crl::guard(_wrap.get(), [=](
+				Translate::ModelDownloader::Error error) {
+			translateSendDownloadDone(original, error);
+		})));
+}
+
+void ComposeControls::translateSendDownloadDone(
+		const QString &original,
+		Translate::ModelDownloader::Error error) {
+	using Error = Translate::ModelDownloader::Error;
+	if (error != Error::none) {
+		_translateButton->setDisabled(false);
+	}
+	if (error == Error::none) {
+		_show->showToast(tr::lng_translate_send_downloaded(tr::now));
+		// Spec: the download-completed path retries once by itself.
+		translateSendRun(original);
+	} else if (error == Error::hashMismatch) {
+		_show->showToast(tr::lng_translate_send_hash_failed(tr::now));
+	} else if (error != Error::cancelled) {
+		_show->showToast(tr::lng_translate_send_download_failed(tr::now));
+	}
+}
+
+void ComposeControls::translateSendFire() {
+	_translateSendRequests.fire({});
+}
+
+void ComposeControls::translateSendShowMenu() {
+	auto &settings = Core::App().settings();
+	_translateSendMenu = base::make_unique_q<Ui::PopupMenu>(
+		_wrap.get(),
+		st::popupMenuWithIcons);
+	const auto popupMenu = _translateSendMenu->menu();
+	auto position = 0;
+	const auto addItem = [&](
+			const QString &text,
+			Fn<void()> callback,
+			const style::icon *icon = nullptr) {
+		_translateSendMenu->insertAction(
+			position++,
+			base::make_unique_q<Ui::Menu::Action>(
+				popupMenu,
+				popupMenu->st(),
+				text,
+				std::move(callback),
+				icon,
+				icon));
+	};
+	const auto addSubmenu = [&](
+			const QString &text,
+			Fn<void(not_null<Ui::PopupMenu*>)> fill) {
+		const auto action = _translateSendMenu->insertAction(
+			position++,
+			base::make_unique_q<Ui::Menu::Action>(
+				popupMenu,
+				popupMenu->st(),
+				text,
+				nullptr,
+				nullptr,
+				nullptr));
+		const auto submenu = _translateSendMenu->ensureSubmenu(
+			action,
+			st::popupMenuWithIcons);
+		fill(submenu);
+	};
+	addItem(
+		settings.translateSendEnabled()
+			? tr::lng_translate_send_menu_toggle_off(tr::now)
+			: tr::lng_translate_send_menu_toggle_on(tr::now),
+		[=] {
+			auto &s = Core::App().settings();
+			s.setTranslateSendEnabled(!s.translateSendEnabled());
+			updateTranslateSendButtonVisibility();
+		},
+		settings.translateSendEnabled()
+			? &st::mediaPlayerMenuCheck
+			: nullptr);
+	_translateSendMenu->insertAction(
+		position++,
+		base::make_unique_q<Ui::Menu::Separator>(
+			popupMenu,
+			popupMenu->st(),
+			popupMenu->st().separator));
+	const auto currentFrom = settings.translateSendFrom();
+	addSubmenu(tr::lng_translate_send_menu_source(tr::now),
+		[=](not_null<Ui::PopupMenu*> submenu) {
+		const auto add = [&](const QString &code, const QString &name) {
+			submenu->addAction(
+				name,
+				[=] { Core::App().settings().setTranslateSendFrom(code); },
+				(code == currentFrom) ? &st::mediaPlayerMenuCheck : nullptr);
+		};
+		add(u"auto"_q, tr::lng_translate_send_menu_auto(tr::now));
+		for (const auto &language : Translate::LocalLanguages()) {
+			add(language.code, language.name);
+		}
+	});
+	const auto currentTo = settings.translateSendTo();
+	addSubmenu(tr::lng_translate_send_menu_target(tr::now),
+		[=](not_null<Ui::PopupMenu*> submenu) {
+		for (const auto &language : Translate::LocalLanguages()) {
+			const auto code = language.code;
+			submenu->addAction(
+				language.name,
+				[=] { Core::App().settings().setTranslateSendTo(code); },
+				(code == currentTo) ? &st::mediaPlayerMenuCheck : nullptr);
+		}
+	});
+	_translateSendMenu->popup(QCursor::pos());
+}
+
+void ComposeControls::updateTranslateSendButtonVisibility() {
+	const auto shown = Core::App().settings().translateSendEnabled()
+		&& _wrap->isVisible()
+		&& _field->isVisible()
+		&& HasSendText(_field)
+		&& !_recording.current()
+		&& (!_replaceMedia || _replaceMedia->isHidden())
+		&& (!_sendAsFile || _sendAsFile->isHidden())
+		&& !textExceedsMaxSize()
+		&& (computeSendButtonType() == Ui::SendButton::Type::Send);
+	if (_translateButton->isHidden() == !shown) {
+		return;
+	}
+	_translateButton->setVisible(shown);
+	if (shown) {
+		updateTranslateSendButtonGeometry();
+	}
+}
+
+void ComposeControls::updateTranslateSendButtonGeometry() {
+	if (_translateButton->isHidden()) {
+		return;
+	}
+	_translateButton->move(
+		_send->x() - _translateButton->width() - st::historyTranslateSendSkip,
+		_send->y());
 }
 
 } // namespace HistoryView

@@ -894,6 +894,12 @@ public:
 	[[nodiscard]] bool translateButtonEnabled() const;
 	void setUsePlatformTranslation(bool value);
 	[[nodiscard]] bool usePlatformTranslation() const;
+	void setTranslateSendEnabled(bool value);
+	[[nodiscard]] bool translateSendEnabled() const;
+	void setTranslateSendFrom(const QString &value);
+	[[nodiscard]] QString translateSendFrom() const;
+	void setTranslateSendTo(const QString &value);
+	[[nodiscard]] QString translateSendTo() const;
 	void setTranslateChatEnabled(bool value);
 	[[nodiscard]] bool translateChatEnabled() const;
 	[[nodiscard]] rpl::producer<bool> translateChatEnabledValue() const;
@@ -1179,6 +1185,9 @@ private:
 		= HistoryView::DoubleClickQuickAction();
 	bool _translateButtonEnabled = false;
 	bool _usePlatformTranslation = false;
+	bool _translateSendEnabled = true;
+	QString _translateSendFrom;
+	QString _translateSendTo = QStringLiteral("en");
 	rpl::variable<bool> _translateChatEnabled = true;
 	rpl::variable<int> _translateToRaw = 0;
 	rpl::variable<std::vector<LanguageId>> _skipTranslationLanguages;

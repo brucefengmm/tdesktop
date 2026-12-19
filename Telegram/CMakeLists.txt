@@ -36,6 +36,7 @@ include(cmake/lib_stripe.cmake)
 include(cmake/lib_tgcalls.cmake)
 include(cmake/lib_fido2.cmake)
 include(cmake/lib_zxcvbn.cmake)
+include(cmake/lib_llama.cmake)
 include(cmake/lib_widget_renderer.cmake)
 include(cmake/lib_widget_sandbox.cmake)
 include(cmake/td_export.cmake)
@@ -116,6 +117,7 @@ PRIVATE
     desktop-app::lib_webview
     desktop-app::lib_ffmpeg
     desktop-app::lib_stripe
+    desktop-app::lib_llama
     desktop-app::external_zlib
     desktop-app::external_minizip
     desktop-app::external_kcoreaddons
@@ -529,6 +531,13 @@ PRIVATE
     boxes/preview_ai_tone_box.cpp
     boxes/preview_ai_tone_box.h
     boxes/translate_box.cpp
+    translate/local_engine.cpp
+    translate/local_engine.h
+    translate/model_downloader.cpp
+    translate/model_downloader.h
+    translate/translate_languages.h
+    translate/translate_send_service.cpp
+    translate/translate_send_service.h
     boxes/translate_box.h
     boxes/unconfirmed_auth_denied_box.cpp
     boxes/unconfirmed_auth_denied_box.h
@@ -1155,6 +1164,8 @@ PRIVATE
     history/view/controls/history_view_channel_bar.h
     history/view/controls/history_view_compose_ai_button.cpp
     history/view/controls/history_view_compose_ai_button.h
+    history/view/controls/history_view_compose_translate_button.cpp
+    history/view/controls/history_view_compose_translate_button.h
     history/view/controls/history_view_compose_ai_rewrite.cpp
     history/view/controls/history_view_compose_ai_rewrite.h
     history/view/controls/history_view_compose_ai_tooltip.cpp
@@ -2090,6 +2101,8 @@ PRIVATE
     platform/win/main_window_win.h
     platform/win/notifications_manager_win.cpp
     platform/win/notifications_manager_win.h
+    platform/win/translate_provider_win.cpp
+    platform/win/translate_provider_win.h
     platform/win/overlay_widget_win.h
     platform/win/specific_win.cpp
     platform/win/specific_win.h

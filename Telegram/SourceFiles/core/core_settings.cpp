@@ -416,7 +416,11 @@ QByteArray Settings::serialize() const {
 				return sum + Serialize::stringSize(code);
 			})
 		+ Serialize::stringSize(translateToCode)
-		+ sizeof(qint32); // _sendSilentByDefault
+		+ sizeof(qint32) // _sendSilentByDefault
+		// A文 translate-and-send (translate-send-windows-design.md).
+		+ sizeof(qint32) // _translateSendEnabled
+		+ Serialize::stringSize(_translateSendFrom)
+		+ Serialize::stringSize(_translateSendTo);
 
 	auto result = QByteArray();
 	result.reserve(size);
@@ -603,6 +607,9 @@ QByteArray Settings::serialize() const {
 			stream << code;
 		}
 		stream << translateToCode << qint32(_sendSilentByDefault ? 1 : 0);
+		stream << qint32(_translateSendEnabled ? 1 : 0)
+			<< _translateSendFrom
+			<< _translateSendTo;
 	}
 
 	Ensures(result.size() == size);
@@ -746,6 +753,9 @@ void Settings::addFromSerialized(
 		? 1
 		: 0;
 	qint32 usePlatformTranslation = _usePlatformTranslation ? 1 : 0;
+	qint32 translateSendEnabled = _translateSendEnabled ? 1 : 0;
+	QString translateSendFrom = _translateSendFrom;
+	QString translateSendTo = _translateSendTo;
 	qint32 systemTextReplace = _systemTextReplace.current() ? 1 : 0;
 	auto sendSilentByDefault = qint32(0);
 	qint32 languageCodesFormat = 0;
@@ -1117,6 +1127,15 @@ void Settings::addFromSerialized(
 		stream >> systemTextReplace;
 	}
 	if (!stream.atEnd()) {
+		stream >> translateSendEnabled;
+	}
+	if (!stream.atEnd()) {
+		stream >> translateSendFrom;
+	}
+	if (!stream.atEnd()) {
+		stream >> translateSendTo;
+	}
+	if (!stream.atEnd()) {
 		auto prefsCount = quint32();
 		stream >> prefsCount;
 		auto prefs = base::flat_map<QByteArray, QByteArray>();
@@ -1230,6 +1249,9 @@ void Settings::addFromSerialized(
 	_notificationsDisplayChecksum = notificationsDisplayChecksum;
 	_systemAccentColorEnabled = (systemAccentColorEnabled == 1);
 	_usePlatformTranslation = (usePlatformTranslation == 1);
+	_translateSendEnabled = (translateSendEnabled == 1);
+	_translateSendFrom = translateSendFrom;
+	_translateSendTo = translateSendTo;
 	_includeMutedCounter = (includeMutedCounter == 1);
 	_includeMutedCounterFolders = (includeMutedCounterFolders == 1);
 	_countUnreadMessages = (countUnreadMessages == 1);
@@ -2018,6 +2040,30 @@ void Settings::setUsePlatformTranslation(bool value) {
 
 bool Settings::usePlatformTranslation() const {
 	return _usePlatformTranslation;
+}
+
+void Settings::setTranslateSendEnabled(bool value) {
+	_translateSendEnabled = value;
+}
+
+bool Settings::translateSendEnabled() const {
+	return _translateSendEnabled;
+}
+
+void Settings::setTranslateSendFrom(const QString &value) {
+	_translateSendFrom = value;
+}
+
+QString Settings::translateSendFrom() const {
+	return _translateSendFrom;
+}
+
+void Settings::setTranslateSendTo(const QString &value) {
+	_translateSendTo = value;
+}
+
+QString Settings::translateSendTo() const {
+	return _translateSendTo;
 }
 
 void Settings::setTranslateChatEnabled(bool value) {

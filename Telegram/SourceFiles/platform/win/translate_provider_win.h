@@ -9,14 +9,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "platform/platform_translate_provider.h"
 
+#include <memory>
+
 namespace Platform {
 
-inline bool IsTranslateProviderAvailable() {
-	return false;
-}
-
-inline std::unique_ptr<Ui::TranslateProvider> CreateTranslateProvider() {
-	return nullptr;
-}
+[[nodiscard]] bool IsTranslateProviderAvailable();
+[[nodiscard]] std::unique_ptr<Ui::TranslateProvider> CreateTranslateProvider();
 
 } // namespace Platform
