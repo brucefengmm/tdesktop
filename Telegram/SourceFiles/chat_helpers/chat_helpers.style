@@ -1674,6 +1674,8 @@ historyAiComposeButton: IconButton(historyAttach) {
 historyTranslateSendButton: IconButton(historyAiComposeButton) {
 }
 historyTranslateSendSkip: 6px;
+historyTranslateSendRadius: 3px;
+historyTranslateSendShake: 4px;
 historyAiComposeButtonLetters: icon{{ "chat/ai_letters-20x20", historyComposeIconFg }};
 historyAiComposeButtonStar1: icon{{ "chat/ai_star1-20x20", historyComposeIconFg }};
 historyAiComposeButtonStar2: icon{{ "chat/ai_star2-20x20", historyComposeIconFg }};

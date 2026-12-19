@@ -6,7 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_compose_controls.h"
+#ifdef Q_OS_WIN
 #include "history/view/controls/history_view_compose_translate_button.h"
+#endif // Q_OS_WIN
 
 #include "base/unique_qptr.h"
 
@@ -22,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/event_filter.h"
 #include "base/options.h"
 #include "lang/lang_keys.h"
+#ifdef Q_OS_WIN
 #include "translate/model_downloader.h"
 #include "translate/translate_send_service.h"
 #include "ui/boxes/confirm_box.h"
@@ -34,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QKeySequence>
 #include <QtCore/QPointer>
 #include <QtWidgets/QShortcut>
+#endif // Q_OS_WIN
 
 #include <algorithm>
 #include "base/qt_signal_producer.h"
@@ -209,6 +213,7 @@ using SetHistoryArgs = ComposeControls::SetHistoryArgs;
 using VoiceRecordBar = Controls::VoiceRecordBar;
 using ForwardPanel = Controls::ForwardPanel;
 
+#ifdef Q_OS_WIN
 // Determinate progress bar for the model download box.
 class TranslateSendProgressBar final : public Ui::RpWidget {
 public:
@@ -223,9 +228,8 @@ protected:
 	void paintEvent(QPaintEvent *e) override {
 		auto p = QPainter(this);
 		auto hq = PainterHighQualityEnabler(p);
-		p.setPen(Qt::NoPen);
 		p.setBrush(st::windowBgOver);
-		p.drawRoundedRect(rect(), 3, 3);
+		p.drawRoundedRect(rect(), st::historyTranslateSendRadius, st::historyTranslateSendRadius);
 		p.setBrush(st::windowBgActive);
 		p.drawRoundedRect(
 			QRectF(
@@ -233,8 +237,8 @@ protected:
 				rect().y(),
 				rect().width() * _value,
 				rect().height()),
-			3,
-			3);
+			st::historyTranslateSendRadius,
+			st::historyTranslateSendRadius);
 	}
 
 private:
@@ -285,6 +289,7 @@ void TranslateSendDownloadBox(
 			}
 		});
 }
+#endif // Q_OS_WIN
 
 } // namespace
 
@@ -1362,6 +1367,7 @@ ComposeControls::ComposeControls(
 , _translateButton(Ui::CreateChild<Controls::ComposeTranslateButton>(
 	_wrap.get(),
 	st::historyTranslateSendButton))
+#endif // Q_OS_WIN
 , _sendAsFile(_features.attachments
 	? Ui::CreateChild<Ui::IconButton>(
 		_wrap.get(),
@@ -1407,8 +1413,10 @@ ComposeControls::ComposeControls(
 		updateControlsGeometry(_wrap->size());
 	}))
 , _aiRewrite(createAiRewrite())
+#ifdef Q_OS_WIN
 , _translateSend(std::make_unique<Translate::SendService>(
 	Translate::SharedLocalEngine()))
+#endif // Q_OS_WIN
 , _botCommandStart(_features.botCommandSend
 	? Ui::CreateChild<Ui::IconButton>(
 		_wrap.get(),
@@ -1440,6 +1448,7 @@ ComposeControls::ComposeControls(
 , _saveCloudDraftTimer([=] { saveCloudDraft(); }) {
 	// A文 debug/e2e entry until the real button lands (M4): Ctrl+Alt+T
 	// translates the field text and sends it through the standard chain.
+#ifdef Q_OS_WIN
 	QShortcut(
 		QKeySequence(u"Ctrl+Alt+T"_q),
 		_wrap,
@@ -1454,6 +1463,7 @@ ComposeControls::ComposeControls(
 		[=] { translateSendShowMenu(); });
 	_translateButton->setAccessibleName(u"A文 翻译并英文发送"_q);
 	_translateButton->raise();
+#endif // Q_OS_WIN
 	if (_st.radius > 0) {
 		_backgroundRect.emplace(_st.radius, _st.bg);
 	}
@@ -2366,8 +2376,10 @@ auto ComposeControls::sendContentRequests(SendRequestType requestType) const {
 		_fieldSubmits.events() | cancel | rpl::filter([=] {
 			return submitSends();
 		}) | filter | submit,
-		_sendCustomRequests.events() | cancel | custom,
-		_translateSendRequests.events() | cancel | custom);
+#ifdef Q_OS_WIN
+		_translateSendRequests.events() | cancel | custom,
+#endif // Q_OS_WIN
+		_sendCustomRequests.events() | cancel | custom);
 }
 
 Api::SendOptions ComposeControls::adjustedSupportSendOptions(
@@ -2634,7 +2646,9 @@ void ComposeControls::showStarted() {
 	}
 	_wrap->hide();
 	updateAiButtonVisibility();
+#ifdef Q_OS_WIN
 	updateTranslateSendButtonVisibility();
+#endif // Q_OS_WIN
 	updateSendAsFileVisibility();
 	if (_writeRestricted) {
 		_writeRestricted->hide();
@@ -5408,7 +5422,9 @@ void ComposeControls::updateWrappingVisibility() {
 	_wrap->setVisible(!hidden && !restricted);
 	updateControlsParents();
 	updateAiButtonVisibility();
+#ifdef Q_OS_WIN
 	updateTranslateSendButtonVisibility();
+#endif // Q_OS_WIN
 	updateSendAsFileVisibility();
 	updateExpandButtonVisibility();
 	updateDiscardRichDraftVisibility();
@@ -5575,7 +5591,9 @@ void ComposeControls::updateSendButtonType() {
 			|| type == Type::Round));
 	updateSendLockBadge();
 	_aiRewrite->refresh();
+#ifdef Q_OS_WIN
 	updateTranslateSendButtonVisibility();
+#endif // Q_OS_WIN
 }
 
 void ComposeControls::updateSendLockBadge() {
@@ -5631,9 +5649,12 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		- (_starsReaction
 			? (_st.starsSkip + _starsReaction->width())
 			: 0)
+#ifdef Q_OS_WIN
 		- (_translateButton->isHidden()
 			? 0
-			: (st::historyTranslateSendSkip + _translateButton->width()));
+			: (st::historyTranslateSendSkip + _translateButton->width()))
+#endif // Q_OS_WIN
+		;
 	{
 		_field->resizeToWidth(fieldWidth);
 		if (_richDraftPreview) {
@@ -5698,12 +5719,14 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 	right += _st.padding.right();
 	_send->moveToRight(right, buttonsTop);
 	right += _send->width();
+#ifdef Q_OS_WIN
 	if (!_translateButton->isHidden()) {
 		_translateButton->moveToRight(
 			right + st::historyTranslateSendSkip,
 			buttonsTop);
 		right += st::historyTranslateSendSkip + _translateButton->width();
 	}
+#endif // Q_OS_WIN
 	if (_editStars) {
 		_editStars->moveToRight(right, buttonsTop);
 		right += _editStars->width();
@@ -5763,7 +5786,9 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		_ttlInfo->move(size.width() - right - _ttlInfo->width(), buttonsTop);
 	}
 	updateAiButtonGeometry();
+#ifdef Q_OS_WIN
 	updateTranslateSendButtonGeometry();
+#endif // Q_OS_WIN
 	updateSendAsFileGeometry();
 	updateExpandButtonGeometry();
 	updateDiscardRichDraftGeometry();
@@ -5822,7 +5847,9 @@ void ComposeControls::updateControlsVisibility() {
 		_starsReaction->show();
 	}
 	updateAiButtonVisibility();
+#ifdef Q_OS_WIN
 	updateTranslateSendButtonVisibility();
+#endif // Q_OS_WIN
 	updateSendAsFileVisibility();
 	updateExpandButtonVisibility();
 	updateDiscardRichDraftVisibility();
@@ -7302,6 +7329,7 @@ rpl::producer<bool> SendDisabledBySlowmode(not_null<PeerData*> peer) {
 			_1 && _2);
 }
 
+#ifdef Q_OS_WIN
 void ComposeControls::translateSendButtonPressed() {
 	if (!_field->isVisible()
 		|| _recording.current()
@@ -7524,5 +7552,6 @@ void ComposeControls::updateTranslateSendButtonGeometry() {
 		_send->x() - _translateButton->width() - st::historyTranslateSendSkip,
 		_send->y());
 }
+#endif // Q_OS_WIN
 
 } // namespace HistoryView

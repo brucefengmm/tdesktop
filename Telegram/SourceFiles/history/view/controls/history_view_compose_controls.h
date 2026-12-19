@@ -38,11 +38,13 @@ namespace SendMenu {
 struct Details;
 } // namespace SendMenu
 
+#ifdef Q_OS_WIN
 namespace Translate {
 class SendService;
 class ModelDownloader;
 struct SendResult;
 } // namespace Translate
+#endif // Q_OS_WIN
 
 namespace ChatHelpers {
 class TabbedPanel;
@@ -201,8 +203,10 @@ public:
 
 	void finishAnimating();
 
+#ifdef Q_OS_WIN
 	// A文 translate-and-send (design doc: translate-send-windows-design.md).
 	void translateSendButtonPressed();
+#endif // Q_OS_WIN
 
 	void move(int x, int y);
 	void resizeToWidth(int width);
@@ -428,6 +432,7 @@ private:
 	void updateControlsVisibility();
 	void updateControlsGeometry(QSize size);
 	void updateAiButtonVisibility();
+#ifdef Q_OS_WIN
 	void updateTranslateSendButtonVisibility();
 	void updateTranslateSendButtonGeometry();
 	void translateSendShowMenu();
@@ -442,6 +447,7 @@ private:
 		const QString &original,
 		Translate::ModelDownloader::Error error);
 	void translateSendFire();
+#endif // Q_OS_WIN
 	void updateAiButtonGeometry();
 	void initSendAsFileButton();
 	void fireSendTextAsFile(const QString &fileText, bool fromPaste = false);
@@ -630,8 +636,10 @@ private:
 	const std::shared_ptr<Ui::SendButton> _send;
 	rpl::event_stream<bool> _sendLockBadge;
 	Controls::ComposeAiButton * const _aiButton = nullptr;
+#ifdef Q_OS_WIN
 	Controls::ComposeTranslateButton * const _translateButton = nullptr;
 	base::unique_qptr<Ui::PopupMenu> _translateSendMenu;
+#endif // Q_OS_WIN
 	Ui::IconButton * const _sendAsFile = nullptr;
 	Ui::IconButton * const _expand = nullptr;
 	Ui::IconButton * const _discardRichDraft = nullptr;
@@ -657,10 +665,12 @@ private:
 	const not_null<Ui::InputField*> _field;
 	std::unique_ptr<Controls::RichDraftPreview> _richDraftPreview;
 	const std::unique_ptr<Controls::ComposeAiRewrite> _aiRewrite;
+#ifdef Q_OS_WIN
 	std::unique_ptr<Translate::SendService> _translateSend;
 	std::unique_ptr<Translate::ModelDownloader> _modelDownloader;
 	QString _translateSendOriginal;
 	rpl::event_stream<Api::SendOptions> _translateSendRequests;
+#endif // Q_OS_WIN
 	base::unique_qptr<Ui::RpWidget> _fieldDisabled;
 	Ui::IconButton * const _botCommandStart = nullptr;
 	std::unique_ptr<BotMenuButton> _botMenu;

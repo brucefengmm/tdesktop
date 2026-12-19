@@ -531,13 +531,6 @@ PRIVATE
     boxes/preview_ai_tone_box.cpp
     boxes/preview_ai_tone_box.h
     boxes/translate_box.cpp
-    translate/local_engine.cpp
-    translate/local_engine.h
-    translate/model_downloader.cpp
-    translate/model_downloader.h
-    translate/translate_languages.h
-    translate/translate_send_service.cpp
-    translate/translate_send_service.h
     boxes/translate_box.h
     boxes/unconfirmed_auth_denied_box.cpp
     boxes/unconfirmed_auth_denied_box.h
@@ -3515,4 +3508,22 @@ if (LINUX AND DESKTOP_APP_USE_PACKAGED)
     install(FILES "../lib/xdg/org.telegram.desktop.desktop" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/applications")
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.telegram.desktop.service" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/dbus-1/services")
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/org.telegram.desktop.metainfo.xml" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/metainfo")
+endif()
+
+# A文 translate-and-send (fork feature): Windows-only for now.
+# See docs/translate-send-windows-design.md. The imported llama.cpp static
+# libraries come from Telegram/cmake/lib_llama.cmake.
+if (WIN32)
+    nice_target_sources(Telegram ${src_loc}
+    PRIVATE
+        history/view/controls/history_view_compose_translate_button.cpp
+        history/view/controls/history_view_compose_translate_button.h
+        translate/local_engine.cpp
+        translate/local_engine.h
+        translate/model_downloader.cpp
+        translate/model_downloader.h
+        translate/translate_languages.h
+        translate/translate_send_service.cpp
+        translate/translate_send_service.h
+    )
 endif()

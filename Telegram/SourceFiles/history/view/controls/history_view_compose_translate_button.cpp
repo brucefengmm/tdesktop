@@ -7,9 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_compose_translate_button.h"
 
+#include "ui/effects/ripple_animation.h"
 #include "ui/painter.h"
 #include "styles/style_chat_helpers.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace HistoryView::Controls {
@@ -63,7 +65,8 @@ void ComposeTranslateButton::paintEvent(QPaintEvent *e) {
 	const auto shake = _shake.value(1.);
 	if (_shake.animating()) {
 		p.translate(
-			std::sin(shake * 6 * kPi) * 4. * (1. - shake),
+			std::sin(shake * 6 * kPi) * st::historyTranslateSendShake
+				* (1. - shake),
 			0.);
 	}
 

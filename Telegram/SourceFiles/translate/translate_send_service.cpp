@@ -16,12 +16,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/emoji_config.h"
 
 #include <gsl/gsl>
+#include <utility>
 
+#include <gsl/gsl>
+#include <utility>
+
+#include <crl/crl_on_main.h>
 #include <QtCore/QDateTime>
 #include <QtCore/QFile>
 #include <QtCore/QStringList>
-
-#include <crl/crl_on_main.h>
 
 namespace Translate {
 namespace {
