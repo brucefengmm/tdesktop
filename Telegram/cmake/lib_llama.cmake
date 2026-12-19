@@ -14,6 +14,12 @@ set(llama_loc ${third_party_loc}/llama.cpp)
 # All cache vars must be forced: llama.cpp declares them as option() with
 # its own defaults, and options already in the cache never update.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
+# CMake 4.5 flags llama.cpp/ggml's directory-scope commands and the ASM
+# language policy as "project developer" errors (-Werror=dev is set by the
+# cmake_helpers runner); keep them as warnings for this vendored copy.
+set(CMAKE_POLICY_DEFAULT_CMP0194 OLD CACHE STRING "" FORCE)
+
 set(LLAMA_BUILD_IS_DEV OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
