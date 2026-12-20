@@ -46,15 +46,15 @@ if (WIN32)
             " cmake -S ${llama_loc} -B <dir> -DBUILD_SHARED_LIBS=OFF"
             " -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF"
             " -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_CURL=OFF"
-            " && cmake --build <dir> --config Release --target llama"
+            " && cmake --build <dir> --config Debug --target llama"
             " (or pass -D llama_build_dir=<dir>)")
     endif()
 
     file(GLOB llama_import_libs
         LIST_DIRECTORIES false
-        "${llama_build_dir}/src/Release/*.lib"
-        "${llama_build_dir}/ggml/src/Release/*.lib"
-        "${llama_build_dir}/ggml/src/ggml-cpu/Release/*.lib")
+        "${llama_build_dir}/src/Debug/*.lib"
+        "${llama_build_dir}/ggml/src/Debug/*.lib"
+        "${llama_build_dir}/ggml/src/ggml-cpu/Debug/*.lib")
     set(llama_main_lib "")
     set(llama_extra_libs "")
     foreach (lib ${llama_import_libs})
